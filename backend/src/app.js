@@ -8,6 +8,7 @@ import { validateRequired, paginate, attendanceStats, calculateTarget } from "./
 import PDFDocument from "pdfkit";
 
 export const app = express();
+app.set("trust proxy", 1);
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(",") || true }));
 app.use(express.json({ limit: "1mb" }));

@@ -133,9 +133,9 @@ test("Vercel proxy forwards auth headers, request bodies, and session cookies", 
       url: "/api/auth/register?via=vercel",
       method: "POST",
       headers: {
-        host: "attendx-inky.vercel.app",
+        host: "attendx-gilt.vercel.app",
         cookie: "attendx_session=incoming",
-        origin: "https://attendx-inky.vercel.app",
+        origin: "https://attendx-gilt.vercel.app",
         "content-type": "application/json"
       },
       body: { email: "proxy@example.test" }
@@ -145,8 +145,8 @@ test("Vercel proxy forwards auth headers, request bodies, and session cookies", 
     assert.equal(response.statusCode, 201);
     assert.equal(payload.path, "/api/auth/register?via=vercel");
     assert.equal(payload.cookie, "attendx_session=incoming");
-    assert.equal(payload.origin, "https://attendx-inky.vercel.app");
-    assert.equal(payload.forwardedHost, "attendx-inky.vercel.app");
+    assert.equal(payload.origin, "https://attendx-gilt.vercel.app");
+    assert.equal(payload.forwardedHost, "attendx-gilt.vercel.app");
     assert.equal(payload.forwardedProto, "https");
     assert.deepEqual(payload.body, { email: "proxy@example.test" });
     assert.deepEqual(response.headers["set-cookie"], [

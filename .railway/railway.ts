@@ -18,9 +18,9 @@ export default defineRailway(() => {
       NODE_ENV: "production",
       DATABASE_PATH: "/data/attendx.db",
       SESSION_SECRET: { generator: "${{secret(64)}}", isSealed: true },
-      CORS_ORIGIN: "https://attendx-inky.vercel.app",
-      FRONTEND_URL: "https://attendx-inky.vercel.app",
-      PASSWORD_RESET_URL: "https://attendx-inky.vercel.app/reset-password"
+      CORS_ORIGIN: "https://attendx-gilt.vercel.app",
+      FRONTEND_URL: "https://attendx-gilt.vercel.app",
+      PASSWORD_RESET_URL: "https://attendx-gilt.vercel.app/reset-password"
     }
   });
 

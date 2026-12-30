@@ -10,6 +10,7 @@
     "setup": "npm install --prefix backend && npm install --prefix frontend"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.2",
     "better-sqlite3": "^12.5.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -20,6 +21,7 @@
     "pdfkit": "^0.17.2"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "railway": "^3.26.0"
   }
 }

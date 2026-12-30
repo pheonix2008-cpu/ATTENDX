@@ -19,6 +19,24 @@ Errors use:
 }
 ```
 
+## Authentication
+
+Auth endpoints are under `/auth`. Registration and login issue an HttpOnly, SameSite=Lax session cookie; the browser client includes credentials automatically. Sessions expire after seven days. Logout revokes the current server-side session. Protected application endpoints require a valid session and return `401` otherwise.
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Create an account and start a session |
+| POST | `/auth/login` | Verify credentials and start a session |
+| POST | `/auth/logout` | Revoke the current session |
+| GET | `/auth/me` | Restore the current user |
+| GET | `/auth/session` | Validate the session and report remaining lifetime |
+| POST | `/auth/forgot-password` | Request a one-time email reset link |
+| POST | `/auth/reset-password` | Set a new password and revoke all sessions |
+
+Passwords require at least 12 characters with uppercase, lowercase, and a number; bcrypt is used for password hashes. Registration normalizes email addresses and enforces a unique email constraint. Reset tokens expire after 30 minutes and are single-use. Email delivery requires the server-side Resend configuration in `.env`; until configured, forgot-password returns an explicit `EMAIL_NOT_CONFIGURED` response.
+
+All subjects, attendance, calendar, timetable, settings, analytics, and report queries are scoped to the authenticated user. Never send or trust a client-supplied user ID as authorization.
+
 ## Subjects
 
 | Method | Route | Purpose |

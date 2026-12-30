@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BookOpen, ClipboardCheck, CalendarDays, Clock3, ChartNoAxesCombined,
-  Settings as SettingsIcon, Menu, X, Plus, Search, Sun, Moon, Trash2, Archive,
-  RotateCcw, CheckCircle2, AlertTriangle, Download, ChevronRight, ArrowRight
+  Settings as SettingsIcon, Menu, X, Plus, Search, Sun, Moon, Trash2,
+  RotateCcw, CheckCircle2, AlertTriangle, Download, ChevronRight, ArrowRight, LogOut,
+  UserRound, ShieldCheck, KeyRound
 } from "lucide-react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from "recharts";
+import { BarChart, Bar, Cell, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { api } from "./api";
+import { AuthProvider, useAuth } from "./auth";
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./AuthPages";
 
 const nav = [
   ["/", "Dashboard", LayoutDashboard],
@@ -19,12 +22,36 @@ const nav = [
   ["/calendar", "Calendar", CalendarDays],
   ["/timetable", "Timetable", Clock3],
   ["/analytics", "Analytics", ChartNoAxesCombined],
-  ["/settings", "Settings", SettingsIcon]
+  ["/settings", "Settings", SettingsIcon],
+  ["/profile", "Profile", UserRound]
 ];
 const colors = ["#6d5dfc", "#22c55e", "#f59e0b", "#ef4444", "#0ea5e9"];
+const attendanceBand = percentage => percentage < 50 ? "low" : percentage <= 75 ? "medium" : "high";
+const attendanceColor = percentage => ({ low: "#ef4444", medium: "#eab308", high: "#22c55e" })[attendanceBand(percentage)];
 
 function App() {
+  return <AuthProvider><AuthRoutes /></AuthProvider>;
+}
+
+function AuthRoutes() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="loading auth-loading"><span/><span/><span/></div>;
+  return <Routes>
+    <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+    <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <Route path="/*" element={user ? <AppLayout /> : <Navigate to="/login" replace />} />
+  </Routes>;
+}
+
+function AppLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const accountNav = user.role === "admin"
+    ? [...nav, ["/admin/users", "User management", ShieldCheck]]
+    : nav;
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
   const [sidebar, setSidebar] = useState(false);
   const [toast, setToast] = useState("");
@@ -33,6 +60,12 @@ function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
   const notify = message => { setToast(message); setTimeout(() => setToast(""), 3000); };
+  useEffect(() => {
+    if (location.state?.notice) {
+      notify(location.state.notice);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, []);
   return (
     <div className="app-shell">
       <video className="ambient-video" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261218_054815_a00891fb-e58e-427e-a1bd-97790a8a22f9.mp4" autoPlay muted loop playsInline />
@@ -46,14 +79,19 @@ function App() {
       <aside className={sidebar ? "sidebar open" : "sidebar"}>
         <div className="brand"><img className="brand-logo" src="/attendx-logo.png" alt="AttendX logo" /></div>
         <button className="icon-button close-sidebar" onClick={() => setSidebar(false)}><X /></button>
-        <nav>{nav.map(([to,label,Icon]) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setSidebar(false)}><Icon /><span>{label}</span></NavLink>)}</nav>
+        <nav>{accountNav.map(([to,label,Icon]) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setSidebar(false)}><Icon /><span>{label}</span></NavLink>)}</nav>
+        <div className="sidebar-account">
+          <div className="account-avatar">{user.full_name.slice(0, 1).toUpperCase()}</div>
+          <div className="account-copy"><strong>{user.full_name}</strong><span>{user.email}</span></div>
+          <LogoutButton notify={notify} />
+        </div>
         <div className="sidebar-credit"><span>Built by Kaustubh Rathi</span><small>B.Tech CSE (B) · GHRCEM Nagpur</small></div>
       </aside>
       {sidebar && <button className="backdrop" aria-label="Close menu" onClick={() => setSidebar(false)} />}
       <main>
         <header className="topbar">
           <button className="icon-button menu-button" onClick={() => setSidebar(true)}><Menu /></button>
-          <div className="breadcrumb">AttendX <ChevronRight /> <b>{nav.find(([p]) => p === location.pathname)?.[1] || "Dashboard"}</b></div>
+          <div className="breadcrumb">AttendX <ChevronRight /> <b>{accountNav.find(([p]) => p === location.pathname)?.[1] || "Dashboard"}</b></div>
           <button className="icon-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme">
             {theme === "light" ? <Moon /> : <Sun />}
           </button>
@@ -67,6 +105,8 @@ function App() {
             <Route path="/timetable" element={<Timetable notify={notify} />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/settings" element={<Settings notify={notify} />} />
+            <Route path="/profile" element={<ProfilePage notify={notify} />} />
+            {user.role==="admin" && <Route path="/admin/users" element={<UserManagementPage notify={notify} />} />}
           </Routes>
         </div>
         <footer>AttendX · Built by Kaustubh Rathi · B.Tech CSE (B) · GHRCEM Nagpur</footer>
@@ -74,6 +114,26 @@ function App() {
       {toast && <div className="toast"><CheckCircle2 />{toast}</div>}
     </div>
   );
+}
+
+function LogoutButton({ notify }) {
+  const { setUser } = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const logout = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.post("/auth/logout");
+      setUser(null);
+      navigate("/login", { replace: true });
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <button className="icon-button logout-button" type="button" onClick={logout} disabled={busy} aria-label="Sign out" title="Sign out"><LogOut /></button>;
 }
 
 function useLoad(loader) {
@@ -91,7 +151,7 @@ function Dashboard({notify}) {
   if(load.loading)return <Loading/>; if(load.error)return <ErrorState {...load}/>;
   const d=load.data;
   const cards=[
-    ["Overall attendance",`${d.percentage.toFixed(2)}%`,d.percentage>=80?"healthy":"danger"],
+    ["Overall attendance",`${d.percentage.toFixed(2)}%`,`attendance-${attendanceBand(d.percentage)}`],
     ["Lectures conducted",d.conducted,""],
     ["Lectures attended",d.attended,"healthy"],
     ["Lectures missed",d.missed,"danger"],
@@ -99,6 +159,7 @@ function Dashboard({notify}) {
     ["Below target",d.below80,"danger"]
   ];
   const chart=(d.subjects||[]).map(s=>({name:s.subject.code,attendance:Number(s.percentage.toFixed(2))}));
+  const scheduledLectures=[...(d.todaysLectures||[]),...(d.upcomingLectures||[])];
   return <>
     <section className="attendx-hero">
       <div className="liquid-card" aria-label="AttendX 2027 overview">
@@ -118,16 +179,51 @@ function Dashboard({notify}) {
     {d.below80>0&&<div className="warning-banner"><AlertTriangle/><div><strong>Attendance needs attention</strong><p>{d.below80} subject{d.below80>1?"s":""} are below the 80% target.</p></div></div>}
     <div className="dashboard-grid">
       <section className="panel"><div className="panel-head"><div><span>Subject performance</span><h3>Attendance by subject</h3></div></div>
-        <div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis domain={[0,100]} /><Tooltip/><Bar dataKey="attendance" fill="#6d5dfc" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></div>
+        <div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis domain={[0,100]} /><Tooltip/><Bar dataKey="attendance" radius={[6,6,0,0]}>{chart.map(item=><Cell key={item.name} fill={attendanceColor(item.attendance)}/>)}</Bar></BarChart></ResponsiveContainer></div>
       </section>
-      <section className="panel"><div className="panel-head"><div><span>Schedule</span><h3>Today’s lectures</h3></div></div>
-        {d.todaysLectures.length?<div className="lecture-list">{d.todaysLectures.map(l=><div className="lecture-row" key={l.id}><div className="time">{l.start_time}</div><div><strong>{l.subject_name}</strong><span>{l.classroom||"No classroom"}</span></div><span className={`badge ${String(l.status).toLowerCase()}`}>{l.status}</span></div>)}</div>:<Empty title="No lectures today"/>}
+      <section className="panel"><div className="panel-head"><div><span>Next 7 days</span><h3>Mark subject attendance</h3></div></div>
+        {scheduledLectures.length?<div className="lecture-list">{scheduledLectures.map(l=><DashboardLectureRow key={l.id} lecture={l} reload={load.reload} notify={notify}/>)}</div>:<Empty title="No scheduled lectures this week"/>}
       </section>
       <section className="panel wide"><div className="panel-head"><div><span>Recent</span><h3>Attendance activity</h3></div></div>
         {d.recentActivity.length?<div className="table-wrap"><table><thead><tr><th>Subject</th><th>Date</th><th>Status</th><th>Note</th></tr></thead><tbody>{d.recentActivity.map(r=><tr key={r.id}><td><strong>{r.subject_name}</strong></td><td>{r.lecture_date}</td><td><span className={`status ${r.status.toLowerCase()}`}>{r.status}</span></td><td>{r.reason||r.note||"—"}</td></tr>)}</tbody></table></div>:<Empty/>}
       </section>
     </div>
   </>;
+}
+
+function DashboardLectureRow({lecture,reload,notify}) {
+  const [busy,setBusy]=useState(false);
+  const mark=async status=>{
+    if(busy)return;
+    setBusy(true);
+    try{
+      if(lecture.attendance_record_id){
+        await api.put(`/attendance/${lecture.attendance_record_id}`,{status});
+      }else{
+        await api.post("/attendance",{
+          subject_id:lecture.subject_id,
+          lecture_id:lecture.id,
+          lecture_date:lecture.lecture_date,
+          start_time:lecture.start_time,
+          end_time:lecture.end_time,
+          status
+        });
+      }
+      notify(status==="PRESENT"?"Marked attended":"Marked not attended");
+      await reload();
+    }catch(error){notify(error.message)}
+    finally{setBusy(false)}
+  };
+  const date=new Date(`${lecture.lecture_date}T00:00:00`).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  const status=lecture.attendance_status;
+  return <div className="lecture-row dashboard-lecture">
+    <div className="time">{date}<small>{lecture.start_time}</small></div>
+    <div><strong>{lecture.subject_name}</strong><span>{lecture.classroom||"No classroom"}{status?` · ${status==="PRESENT"?"Attended":"Not attended"}`:""}</span></div>
+    <div className="attendance-quick-actions">
+      <button className={status==="PRESENT"?"selected present":"present"} type="button" disabled={busy} onClick={()=>mark("PRESENT")}>Attended</button>
+      <button className={status==="ABSENT"?"selected absent":"absent"} type="button" disabled={busy} onClick={()=>mark("ABSENT")}>Not attended</button>
+    </div>
+  </div>;
 }
 
 function PageHeader({eyebrow,title,subtitle,action}){return <div className="page-header"><div>{eyebrow&&<span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}</div>{action}</div>}
@@ -140,12 +236,12 @@ function Subjects({notify}) {
   const save=async(form)=>{
     try{modal?.id?await api.put(`/subjects/${modal.id}`,form):await api.post("/subjects",form);notify(modal?.id?"Subject updated":"Subject added");setModal(null);load.reload()}catch(e){notify(e.message)}
   };
-  const archive=async s=>{if(!window.confirm(`Archive ${s.name}? Historical records will be preserved.`))return;await api.delete(`/subjects/${s.id}`);notify("Subject archived");load.reload()};
+  const archive=async s=>{if(!window.confirm(`Remove ${s.name} from your active subjects? Historical attendance records will be preserved.`))return;await api.delete(`/subjects/${s.id}`);notify("Subject removed");load.reload()};
   const restore=async s=>{await api.post(`/subjects/${s.id}/restore`);notify("Subject restored");load.reload()};
   return <>
     <PageHeader eyebrow="Manage" title="Subjects" subtitle="Configure subjects and attendance targets" action={<button className="button" onClick={()=>setModal({})}><Plus/>Add subject</button>}/>
     <div className="toolbar"><label className="search"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search subjects"/></label></div>
-    {visible.length?<div className="subject-grid">{visible.map(s=><article className={s.archived?"subject-card archived":"subject-card"} key={s.id}><div className="subject-top"><div className="subject-code">{s.code}</div>{s.archived&&<span className="badge cancelled">Archived</span>}</div><h3>{s.name}</h3><p>{s.teacher_name||"No teacher assigned"} · {s.semester||"Semester"}</p><div className="subject-meta"><span><b>{s.weekly_lectures}</b> lectures/week</span><span><b>{s.attendance_target}%</b> target</span></div><div className="card-actions">{s.archived?<button onClick={()=>restore(s)}><RotateCcw/>Restore</button>:<><button onClick={()=>setModal(s)}>Edit</button><button className="danger-text" onClick={()=>archive(s)}><Archive/>Archive</button></>}</div></article>)}</div>:<Empty title="No subjects found"/>}
+    {visible.length?<div className="subject-grid">{visible.map(s=><article className={s.archived?"subject-card archived":"subject-card"} key={s.id}><div className="subject-top"><div className="subject-code">{s.code}</div>{s.archived&&<span className="badge cancelled">Removed</span>}</div><h3>{s.name}</h3><p>{s.teacher_name||"No teacher assigned"} · {s.semester||"Semester"}</p><div className="subject-meta"><span><b>{s.weekly_lectures}</b> lectures/week</span><span><b>{s.attendance_target}%</b> target</span></div><div className="card-actions">{s.archived?<button onClick={()=>restore(s)}><RotateCcw/>Restore</button>:<><button onClick={()=>setModal(s)}>Edit</button><button className="danger-text" onClick={()=>archive(s)}><Trash2/>Remove</button></>}</div></article>)}</div>:<Empty title="No subjects found"/>}
     {modal&&<SubjectModal subject={modal.id?modal:null} onClose={()=>setModal(null)} onSave={save}/>}
   </>;
 }
@@ -262,12 +358,122 @@ function Analytics() {
   const subjectChart=(load.data.subjects||[]).map(s=>({name:s.subject.code,percentage:Number(s.percentage.toFixed(2)),conducted:s.conducted}));
   return <>
     <PageHeader eyebrow="Insights" title="Analytics" subtitle="Trends, comparisons and reports" action={<div className="button-group"><a className="button secondary" href="/api/analytics/export/csv"><Download/>CSV</a><a className="button" href="/api/analytics/export/pdf"><Download/>PDF</a></div>}/>
-    <div className="stats-grid"><div className="stat-card"><span>Overall percentage</span><strong>{load.data.overallPercentage.toFixed(2)}%</strong></div><div className="stat-card"><span>Total conducted</span><strong>{load.data.totalConducted}</strong></div><div className="stat-card"><span>Total attended</span><strong>{load.data.totalAttended}</strong></div></div>
+    <div className="stats-grid"><div className="stat-card"><span>Overall percentage</span><strong className={`attendance-${attendanceBand(load.data.overallPercentage)}`}>{load.data.overallPercentage.toFixed(2)}%</strong></div><div className="stat-card"><span>Total conducted</span><strong>{load.data.totalConducted}</strong></div><div className="stat-card"><span>Total attended</span><strong>{load.data.totalAttended}</strong></div></div>
     <div className="dashboard-grid">
-      <section className="panel"><div className="panel-head"><div><span>Comparison</span><h3>Subject-wise attendance</h3></div></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={subjectChart}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis domain={[0,100]}/><Tooltip/><Bar dataKey="percentage" fill="#6d5dfc" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></div></section>
+      <section className="panel"><div className="panel-head"><div><span>Comparison</span><h3>Subject-wise attendance</h3></div></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={subjectChart}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis domain={[0,100]}/><Tooltip/><Bar dataKey="percentage" radius={[6,6,0,0]}>{subjectChart.map(item=><Cell key={item.name} fill={attendanceColor(item.percentage)}/>)}</Bar></BarChart></ResponsiveContainer></div></section>
       <section className="panel"><div className="panel-head"><div><span>Monthly trend</span><h3>Present vs absent</h3></div></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={monthly.data}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="month"/><YAxis/><Tooltip/><Line type="monotone" dataKey="present" stroke="#22c55e" strokeWidth={3}/><Line type="monotone" dataKey="absent" stroke="#ef4444" strokeWidth={3}/></LineChart></ResponsiveContainer></div></section>
       <section className="panel wide"><div className="panel-head"><div><span>Reasons</span><h3>Absence history</h3></div></div>{load.data.absenceReasons.length?<div className="reason-grid">{load.data.absenceReasons.map((r,i)=><div className="reason-row" key={r.reason}><span className="reason-dot" style={{background:colors[i%colors.length]}}/><strong>{r.reason}</strong><span>{r.count} lecture{r.count>1?"s":""}</span></div>)}</div>:<Empty title="No absence reasons recorded"/>}</section>
     </div>
+  </>;
+}
+
+function ProfilePage({notify}) {
+  const { setUser } = useAuth();
+  const load=useLoad(()=>api.get("/users/me"));
+  const [profile,setProfile]=useState(null);
+  const [passwords,setPasswords]=useState({current_password:"",new_password:"",confirm_password:""});
+  useEffect(()=>{if(load.data)setProfile(load.data)},[load.data]);
+  if(load.loading)return <Loading/>; if(load.error)return <ErrorState {...load}/>;
+  if(!profile)return <Loading/>;
+
+  const saveProfile=async event=>{
+    event.preventDefault();
+    try{
+      const updated=await api.put("/users/me",profile);
+      setUser(updated);
+      notify("Profile updated");
+      load.reload();
+    }catch(error){notify(error.message)}
+  };
+  const changePassword=async event=>{
+    event.preventDefault();
+    if(passwords.new_password!==passwords.confirm_password){notify("Passwords do not match");return;}
+    try{
+      await api.put("/auth/change-password",passwords);
+      setPasswords({current_password:"",new_password:"",confirm_password:""});
+      notify("Password changed");
+    }catch(error){notify(error.message)}
+  };
+  const deleteAccount=async()=>{
+    const password=window.prompt("Enter your current password to permanently delete your account:");
+    if(!password)return;
+    if(!window.confirm("Delete your AttendX account and all personal records? This cannot be undone."))return;
+    try{
+      await api.delete("/users/me",{data:{current_password:password}});
+      setUser(null);
+      window.location.assign("/login");
+    }catch(error){notify(error.message)}
+  };
+
+  return <>
+    <PageHeader eyebrow="Account" title="Profile" subtitle="Manage your personal AttendX account"/>
+    <div className="profile-grid">
+      <form className="panel profile-panel" onSubmit={saveProfile}>
+        <div className="panel-head"><div><span>Personal information</span><h3>Account details</h3></div></div>
+        <div className="settings-body">
+          <label>Full name<input value={profile?.full_name||""} maxLength={100} onChange={e=>setProfile({...profile,full_name:e.target.value})}/></label>
+          <label>Email address<input type="email" value={profile?.email||""} maxLength={254} onChange={e=>setProfile({...profile,email:e.target.value})}/></label>
+          {profile&&profile.email!==load.data.email&&<label>Current password (required for email change)<input type="password" value={profile.current_password||""} onChange={e=>setProfile({...profile,current_password:e.target.value})}/></label>}
+          <div className="profile-meta"><span>Account created</span><strong>{new Date(profile?.created_at).toLocaleString()}</strong></div>
+          <div className="profile-meta"><span>Last login</span><strong>{profile?.last_login_at?new Date(profile.last_login_at).toLocaleString(): "Not available"}</strong></div>
+        </div>
+        <div className="settings-actions"><button className="button" type="submit">Save profile</button></div>
+      </form>
+      <form className="panel profile-panel" onSubmit={changePassword}>
+        <div className="panel-head"><div><span>Security</span><h3>Change password</h3></div></div>
+        <div className="settings-body">
+          <label>Current password<input type="password" value={passwords.current_password} onChange={e=>setPasswords({...passwords,current_password:e.target.value})} required/></label>
+          <label>New password<input type="password" value={passwords.new_password} onChange={e=>setPasswords({...passwords,new_password:e.target.value})} required/></label>
+          <label>Confirm password<input type="password" value={passwords.confirm_password} onChange={e=>setPasswords({...passwords,confirm_password:e.target.value})} required/></label>
+          <p className="password-hint">Use at least 12 characters with uppercase, lowercase, and a number.</p>
+        </div>
+        <div className="settings-actions"><button className="button" type="submit"><KeyRound/>Update password</button></div>
+      </form>
+      <section className="panel profile-danger">
+        <div className="panel-head"><div><span>Danger zone</span><h3>Delete account</h3></div></div>
+        <div className="settings-body"><p>This permanently removes your account, sessions, subjects, attendance records, timetable, and settings.</p></div>
+        <div className="settings-actions"><button className="button danger" type="button" onClick={deleteAccount}><Trash2/>Delete account</button></div>
+      </section>
+    </div>
+  </>;
+}
+
+function UserManagementPage({notify}) {
+  const [search,setSearch]=useState("");
+  const [status,setStatus]=useState("");
+  const load=useLoad(()=>api.get("/admin/users"));
+  const changeStatus=async user=>{
+    const accountStatus=user.account_status==="active"?"disabled":"active";
+    try{await api.put(`/admin/users/${user.id}/status`,{account_status:accountStatus});notify(`Account ${accountStatus}`);load.reload()}catch(error){notify(error.message)}
+  };
+  const revoke=async user=>{
+    if(!window.confirm(`Revoke every session for ${user.full_name}?`))return;
+    try{await api.delete(`/admin/users/${user.id}/sessions`);notify("Sessions revoked")}catch(error){notify(error.message)}
+  };
+  const removeUser=async user=>{
+    if(!window.confirm(`Permanently delete ${user.full_name} and all their data?`))return;
+    try{await api.delete(`/admin/users/${user.id}`);notify("Account deleted");load.reload()}catch(error){notify(error.message)}
+  };
+  if(load.loading)return <Loading/>; if(load.error)return <ErrorState {...load}/>;
+  const stats=load.data.stats;
+  const visibleUsers=load.data.users.filter(user=>{
+    const matchesSearch=!search||`${user.full_name} ${user.email}`.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus=!status||user.account_status===status;
+    return matchesSearch&&matchesStatus;
+  });
+  return <>
+    <PageHeader eyebrow="Administration" title="User management" subtitle="Manage registered AttendX accounts"/>
+    <div className="stats-grid admin-stats">
+      {[["Total users",stats.total],["Active",stats.active],["Inactive",stats.inactive],["Registered in 7 days",stats.recently_registered],["Recently active",stats.recently_active]].map(([label,value])=><div className="stat-card" key={label}><span>{label}</span><strong>{value||0}</strong></div>)}
+    </div>
+    <div className="toolbar">
+      <label className="search"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or email"/></label>
+      <select className="admin-filter" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Inactive</option></select>
+    </div>
+    <section className="panel">
+      <div className="table-wrap"><table><thead><tr><th>User</th><th>Email</th><th>Registered</th><th>Last login</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>{visibleUsers.map(user=><tr key={user.id}><td><strong>{user.full_name}</strong><small>#{user.id} · {user.role}</small></td><td>{user.email}</td><td>{new Date(user.created_at).toLocaleDateString()}</td><td>{user.last_login_at?new Date(user.last_login_at).toLocaleString(): "Never"}</td><td><span className={`badge ${user.account_status==="active"?"present":"cancelled"}`}>{user.account_status}</span></td><td><div className="admin-actions"><button className="button secondary" onClick={()=>changeStatus(user)}>{user.account_status==="active"?"Deactivate":"Activate"}</button><button className="button secondary" onClick={()=>revoke(user)}>Revoke</button><button className="button danger" onClick={()=>removeUser(user)}><Trash2/></button></div></td></tr>)}</tbody></table></div>
+    </section>
   </>;
 }
 

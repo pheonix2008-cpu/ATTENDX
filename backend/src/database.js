@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultPath = path.resolve(__dirname, "../data/attendx.db");
 const databasePath = process.env.DATABASE_PATH
-  ? path.resolve(__dirname, "../", process.env.DATABASE_PATH)
-  : defaultPath;
+  ? (path.isAbsolute(process.env.DATABASE_PATH)
+      ? process.env.DATABASE_PATH
+      : path.resolve(__dirname, "../", process.env.DATABASE_PATH))
+  : (process.env.VERCEL ? "/tmp/attendx.db" : defaultPath);
 
 fs.mkdirSync(path.dirname(databasePath), { recursive: true });
 export const db = new Database(databasePath);

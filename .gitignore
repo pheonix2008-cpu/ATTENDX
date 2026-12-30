@@ -5,3 +5,5 @@ backend/data/*.db-*
 dist/
 coverage/
 *.log
+.vercel
+.env*
